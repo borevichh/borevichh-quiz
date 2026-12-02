@@ -769,7 +769,7 @@
     xp: 0, coins: 140, streak: 1, totalSolved: 0, bestBlitz: 0,
     chessElo: 1000, puzzleElo: 1000, puzzlesSolved: 0,
     dailyStreak: 0, lastClaimDay: null, dailyPuzzleClaimedDay: null,
-    solved: {}, solvedLichessIds: [], seenPuzzleFps: [], usedCrosswordWords: [], currentDay: 'day0', endless: true, hardMode: false,
+    solved: {}, usedCrosswordWords: [], currentDay: 'day0', endless: true, hardMode: false,
     theme: 'dark', activeGame: null, lastIndices: {}, hideTutorial: {}
   };
 
@@ -849,7 +849,6 @@
           dailyPuzzleClaimedDay: parsed.dailyPuzzleClaimedDay || null,
           solved: parsed.solved || {},
           solvedLichessIds: Array.isArray(parsed.solvedLichessIds) ? parsed.solvedLichessIds : [],
-          seenPuzzleFps: Array.isArray(parsed.seenPuzzleFps) ? parsed.seenPuzzleFps : [],
           usedCrosswordWords: Array.isArray(parsed.usedCrosswordWords) ? parsed.usedCrosswordWords : [],
           hideTutorial: parsed.hideTutorial || {}
         };
@@ -869,7 +868,7 @@
       chessElo: state.chessElo, puzzleElo: state.puzzleElo, puzzlesSolved: state.puzzlesSolved,
       dailyStreak: state.dailyStreak, lastClaimDay: state.lastClaimDay,
       dailyPuzzleClaimedDay: state.dailyPuzzleClaimedDay,
-      solved: state.solved, solvedLichessIds: (state.solvedLichessIds || []).slice(-20000), seenPuzzleFps: (state.seenPuzzleFps || []).slice(-20000), usedCrosswordWords: (state.usedCrosswordWords || []).slice(-1000),
+      solved: state.solved, solvedLichessIds: (state.solvedLichessIds || []).slice(-5000), usedCrosswordWords: (state.usedCrosswordWords || []).slice(-1000),
       hideTutorial: state.hideTutorial, theme: state.theme
     };
   }
@@ -939,8 +938,7 @@
             puzzlesSolved: Math.max(state.puzzlesSolved || 0, cloud.puzzles_solved || 0),
             dailyStreak: Math.max(state.dailyStreak || 0, cloud.daily_streak || 0),
             solved: { ...(cj.solved || {}), ...(state.solved || {}) },
-            solvedLichessIds: [...new Set([...(cj.solvedLichessIds || []), ...(state.solvedLichessIds || [])])].slice(-20000),
-            seenPuzzleFps: [...new Set([...(cj.seenPuzzleFps || []), ...(state.seenPuzzleFps || [])])].slice(-20000),
+            solvedLichessIds: [...new Set([...(cj.solvedLichessIds || []), ...(state.solvedLichessIds || [])])].slice(-5000),
             usedCrosswordWords: [...new Set([...(cj.usedCrosswordWords || []), ...(state.usedCrosswordWords || [])])].slice(-1000)
           };
           try { localStorage.setItem(STORAGE_KEY, JSON.stringify(getSerializableState())); } catch (_) {}
@@ -949,14 +947,6 @@
           updateHeader();
           if (!state.activeGame) renderHub();
         }
-      }
-      if (Array.isArray(rows) && rows.length > 0 && rows[0].state_json) {
-        const cj2 = rows[0].state_json;
-        if (Array.isArray(cj2.solvedLichessIds)) cj2.solvedLichessIds.forEach(k => { if (k) ACCOUNT_SEEN_KEYS.add(String(k)); });
-        if (Array.isArray(cj2.seenPuzzleFps)) cj2.seenPuzzleFps.forEach(fp => { if (fp) ACCOUNT_SEEN_FPS.add(String(fp)); });
-        state.solvedLichessIds = [...new Set([...(state.solvedLichessIds || []), ...ACCOUNT_SEEN_KEYS])].slice(-20000);
-        state.seenPuzzleFps = [...new Set([...(state.seenPuzzleFps || []), ...ACCOUNT_SEEN_FPS])].slice(-20000);
-        rebuildLichessPool();
       }
       cloudSyncedOnce = true;
       pushAccountToCloud();
@@ -1115,221 +1105,95 @@
   // =========================================================================
   // 4. DATASETS (LICHESS MULTI-MOVE PUZZLES + EVERYDAY CROSSWORDS + WORDS)
   // =========================================================================
-  // 39 строго проверенных, незеркальных многоходовых задач (16 Разрядник, 13 КМС, 10 Мастер)
   const LICHESS_BUILT_IN = [
-    // Разрядник (< 1550)
-    { id: 't_01', rating: 1210, theme: 'Коридорный мат • Жертва ферзя', fen: 'r5k1/5ppp/8/8/4Q3/8/5PPP/4R1K1 b - - 0 1', moves: ['a8d8','e4e8','d8e8','e1e8'] },
-    { id: 't_02', rating: 1240, theme: 'Батарея по линии h • Связка короля', fen: '5rk1/4pppp/8/8/7Q/3B3R/5PPP/6K1 b - - 0 1', moves: ['f8e8','h4h7','g8f8','h7h8'] },
-    { id: 't_03', rating: 1270, theme: 'Прорыв по 1-й • Жертва ферзя за чёрных', fen: '4r1k1/5ppp/8/8/8/4q3/5PPP/2R1R1K1 w - - 0 1', moves: ['c1d1','e3e1','d1e1','e8e1'] },
-    { id: 't_04', rating: 1300, theme: 'Превращение пешки • Мат на e8', fen: '1r4k1/4Pppp/8/8/8/8/5PPP/4R1K1 b - - 0 1', moves: ['b8c8','e7e8q','c8e8','e1e8'] },
-    { id: 't_05', rating: 1330, theme: 'Мат Дамиано • Жертва ладьи на h8', fen: 'r4rk1/4ppp1/6P1/8/6Q1/8/5PP1/6KR b - - 0 1', moves: ['a8b8','h1h8','g8h8','g4h5','h8g8','h5h7'] },
-    { id: 't_06', rating: 1370, theme: 'Отвлечение ладьи • Мат на g7', fen: '3r2k1/5ppp/8/8/8/6Q1/1B3PPP/4R1K1 b - - 0 1', moves: ['d8b8','e1e8','b8e8','g3g7'] },
-    { id: 't_07', rating: 1390, theme: 'Размен на e1 и мат на g2 за чёрных', fen: '4r1k1/1b3ppp/8/8/8/5q2/5PPP/R3R1K1 w - - 0 1', moves: ['a1b1','e8e1','b1e1','f3g2'] },
-    { id: 't_08', rating: 1410, theme: 'Двойной удар по 7-й горизонтали', fen: '4r1k1/4Rppp/8/8/8/4Q3/5PPP/6K1 b - - 0 1', moves: ['e8b8','e7e8','b8e8','e3e8'] },
-    { id: 't_09', rating: 1430, theme: 'Пешка на h6 • Мат по 8-й горизонтали', fen: '3r2k1/5p1p/5QpP/8/8/8/5PPP/3R2K1 b - - 0 1', moves: ['d8b8','d1d8','b8d8','f6d8'] },
-    { id: 't_10', rating: 1440, theme: 'Превращение пешки с матом за чёрных', fen: '4r1k1/5ppp/8/8/8/8/3p1PPP/1R2R1K1 w - - 0 1', moves: ['b1d1','d2e1q','d1e1','e8e1'] },
-    { id: 't_11', rating: 1460, theme: 'Жертва ферзя • Две фигуры против короля', fen: '5rk1/4Rppp/8/8/2B5/5Q2/5PPP/6K1 b - - 0 1', moves: ['f8b8','f3f7','g8h8','f7g7'] },
-    { id: 't_12', rating: 1470, theme: 'Конь на f2 и слон • Мат за чёрных', fen: '6k1/5ppp/8/2b5/8/7q/4PnPP/R2Q2K1 w - - 0 1', moves: ['a1b1','h3h2','g1f1','h2h1'] },
-    { id: 't_13', rating: 1490, theme: 'Ферзь и конь • Мат на h8', fen: 'r2r2k1/4pp1p/6p1/6N1/7Q/8/5PPP/4R1K1 b - - 0 1', moves: ['a8b8','h4h7','g8f8','h7h8'] },
-    { id: 't_14', rating: 1510, theme: 'Пешка на h3 • Отвлечение за чёрных', fen: '3r2k1/5ppp/8/8/8/5q1p/5PP1/2RR2K1 w - - 0 1', moves: ['c1b1','d8d1','b1d1','f3g2'] },
-    { id: 't_15', rating: 1530, theme: 'Мат Лолли • Пешка на f6', fen: '3r2k1/5ppp/5P2/8/8/6Q1/5PPP/3R2K1 b - - 0 1', moves: ['d8b8','d1d8','b8d8','g3g7'] },
-    { id: 't_16', rating: 1540, theme: 'Перегрузка по 1-й • 3 хода за чёрных', fen: '3rr1k1/5ppp/8/8/8/4q3/5PPP/2RR2K1 w - - 0 1', moves: ['c1b1','d8d1','b1d1','e3e1','d1e1','e8e1'] },
-    // КМС (1550–1949)
-    { id: 't_17', rating: 1580, theme: 'Мат Легаля • Жертва ферзя в дебюте', fen: 'r2qkbnr/ppp2ppp/2np4/4N3/2B1P1b1/2N5/PPPP1PPP/R1BQK2R b KQkq - 0 5', moves: ['g4d1','c4f7','e8e7','c3d5'] },
-    { id: 't_18', rating: 1600, theme: 'Отвлечение ладьи • Удар на f7', fen: '4r1k1/5ppp/8/8/2B5/5Q2/5PPP/4R1K1 b - - 0 1', moves: ['e8b8','e1e8','b8e8','f3f7','g8h8','f7e8'] },
-    { id: 't_19', rating: 1620, theme: 'Жертва ферзя • Двойной удар по 8-й', fen: '4r1k1/4Qppp/8/8/8/8/5PPP/3RR1K1 b - - 0 1', moves: ['e8e7','d1d8','e7e8','d8e8'] },
-    { id: 't_20', rating: 1650, theme: 'Жертва ферзя • Прорыв по 1-й за чёрных', fen: '4r1k1/5ppp/8/8/2b5/4q3/5PPP/R3R1K1 w - - 0 1', moves: ['a1b1','e3e1','b1e1','e8e1'] },
-    { id: 't_21', rating: 1680, theme: 'Спёртый мат Филидора • Мат в 3 хода', fen: 'r4r1k/5Npp/8/3Q4/8/8/5PPP/6K1 b - - 0 1', moves: ['h8g8','f7h6','g8h8','d5g8','f8g8','h6f7'] },
-    { id: 't_22', rating: 1710, theme: 'Оперная партия Морфи • Жертва ферзя', fen: '4kb1r/p2n1ppp/1q6/4p1B1/4P3/1Q6/PPP2PPP/2KR4 b k - 0 15', moves: ['b6e6','b3b8','d7b8','d1d8'] },
-    { id: 't_23', rating: 1730, theme: 'Два слона и ферзь • Жертва на f2 за чёрных', fen: '5rk1/5ppp/8/2b5/8/1b4q1/5PPP/R4RK1 w - - 0 1', moves: ['a1a3','c5f2','f1f2','g3f2','g1h1','f2f1'] },
-    { id: 't_24', rating: 1750, theme: 'Мат Анастасии • Жертва ферзя', fen: '5r1k/4N1pp/8/8/4Q3/3R4/5PPP/6K1 b - - 0 1', moves: ['f8b8','e4h7','h8h7','d3h3'] },
-    { id: 't_25', rating: 1790, theme: 'Перегрузка по 8-й горизонтали • Мат в 3 хода', fen: '2rq2k1/5ppp/8/8/Q7/8/5PPP/3RR1K1 b - - 0 1', moves: ['c8a8','d1d8','a8d8','e1e8','d8e8','a4e8'] },
-    { id: 't_26', rating: 1830, theme: 'Жертва ферзя на h7 • Слон и ладья', fen: '5rk1/5p1p/5B2/7Q/8/3R4/5PPP/6K1 b - - 0 1', moves: ['f8e8','h5h7','g8h7','d3h3','h7g8','h3h8'] },
-    { id: 't_27', rating: 1870, theme: 'Мат Бодена • Жертва ферзя и два слона', fen: '2kr4/pp1p3p/2p5/8/5B2/2Q5/8/2K2B2 b - - 0 1', moves: ['h7h6','c3c6','b7c6','f1a6'] },
-    { id: 't_28', rating: 1910, theme: 'Отвлечение на e8 • Слон и ферзь', fen: '3r2k1/5ppp/8/8/4Q3/2B5/5PPP/4R1K1 b - - 0 1', moves: ['d8b8','e4e8','b8e8','e1e8'] },
-    { id: 't_29', rating: 1940, theme: 'Жертва ладьи на e8 • Слон на h6', fen: 'r3r1k1/5ppp/7B/8/6Q1/8/5PPP/4R1K1 b - - 0 1', moves: ['a8b8','e1e8','b8e8','g4g7'] },
-    // Мастер (1950+)
-    { id: 't_30', rating: 1965, theme: 'Мат конём на h6 • Большая диагональ', fen: 'r4r1k/5ppp/8/5N2/8/8/1B3PPP/Q3R1K1 b - - 0 1', moves: ['a8b8','b2g7','h8g8','f5h6'] },
-    { id: 't_31', rating: 1975, theme: 'Конь на d6 • Двойная связка по 8-й', fen: '3r2k1/5ppp/3N4/8/4Q3/8/5PPP/4R1K1 b - - 0 1', moves: ['d8b8','e4e8','b8e8','e1e8'] },
-    { id: 't_32', rating: 1985, theme: 'Жертва ферзя на d8 • Слон отрезает короля', fen: '2r3k1/5p1p/5Bp1/3Q4/8/8/5PPP/3R2K1 b - - 0 1', moves: ['c8b8','d5d8','b8d8','d1d8'] },
-    { id: 't_33', rating: 1995, theme: 'Жертва ладьи на h8 • Слон и ферзь (3 хода)', fen: 'r4rk1/4ppp1/8/8/3Q4/3B3R/5PPP/6K1 b - - 0 1', moves: ['a8b8','h3h8','g8h8','d4h4','h8g8','h4h7'] },
-    { id: 't_34', rating: 2010, theme: 'Аравийский мат • Ладья и конь', fen: '5r1k/5Npp/8/8/8/8/5PPP/4R1K1 b - - 0 1', moves: ['f8f7','e1e8','f7f8','e8f8'] },
-    { id: 't_35', rating: 2030, theme: 'Жертва ладьи на g7 • Вскрытие короля', fen: 'r4rk1/4pp1p/6p1/8/7Q/6R1/1B3PPP/6K1 b - - 0 1', moves: ['a8b8','g3g6','h7g6','h4h8'] },
-    { id: 't_36', rating: 2050, theme: 'Вскрытый мат • Ладья и слон (4 хода)', fen: '5r1k/5ppp/5B2/7R/8/3B4/5PPP/6K1 b - - 0 1', moves: ['f8e8','h5h7','h8g8','h7g7','g8h8','g7h7','h8g8','h7h8'] },
-    { id: 't_37', rating: 2080, theme: 'Мат по диагонали и вертикали', fen: '5rk1/5p1p/5B2/7Q/8/8/5PPP/4R1K1 b - - 0 1', moves: ['f8c8','h5g5','g8f8','g5g7'] },
-    { id: 't_38', rating: 2110, theme: 'Жертва ладьи на h1 • Слон и ферзь за чёрных', fen: '5rk1/5ppp/3b3r/8/3q4/8/4PPP1/R4RK1 w - - 0 1', moves: ['a1b1','h6h1','g1h1','d4h4','h1g1','h4h2'] },
-    { id: 't_39', rating: 2140, theme: 'Партия Рети • Жертва ферзя на d8', fen: 'r1b1kb1r/ppp2ppp/8/4p1B1/4P3/3Q4/PPP2PPP/2KR1B1R b kq - 0 1', moves: ['f8e7','d3d8','e7d8','d1d8'] }
+    { id: 'fm_22', rating: 1640, theme: 'Жертва ферзя • Двойной удар по 8-й', fen: '4r1k1/4Qppp/8/8/8/8/5PPP/3RR1K1 b - - 0 1', moves: ["e8e7", "d1d8", "e7e8", "d8e8"] },
+    { id: 'fm_23', rating: 1670, theme: 'Жертва ферзя за чёрных • Мат по 1-й', fen: '3rr1k1/5ppp/8/8/8/8/4qPPP/4R1K1 w - - 0 1', moves: ["e1e2", "d8d1", "e2e1", "d1e1"] },
+    { id: 'fm_19', rating: 1690, theme: 'Мат Легаля • Жертва ферзя в дебюте', fen: 'r2qkbnr/ppp2ppp/2np4/4N3/2B1P1b1/2N5/PPPP1PPP/R1BQK2R b KQkq - 0 5', moves: ["g4d1", "c4f7", "e8e7", "c3d5"] },
+    { id: 'fm_01', rating: 1720, theme: 'Спёртый мат Филидора • Мат в 3 хода', fen: 'r4r1k/5Npp/8/3Q4/8/8/5PPP/6K1 b - - 0 1', moves: ["h8g8", "f7h6", "g8h8", "d5g8", "f8g8", "h6f7"] },
+    { id: 'fm_18_clean', rating: 1740, theme: 'Оперная партия Морфи • Жертва ферзя', fen: '4kb1r/p2n1ppp/1q6/4p1B1/4P3/1Q6/PPP2PPP/2KR4 b k - 0 15', moves: ["b6e6", "b3b8", "d7b8", "d1d8"] },
+    { id: 'fm_05', rating: 1750, theme: 'Мат Анастасии • Жертва ферзя', fen: '5r1k/4N1pp/8/8/4Q3/3R4/5PPP/6K1 b - - 0 1', moves: ["f8b8", "e4h7", "h8h7", "d3h3"] },
+    { id: 'fm_02', rating: 1760, theme: 'Спёртый мат за чёрных • Мат в 3 хода', fen: '6k1/5ppp/8/8/3q4/8/5nPP/R4R1K w - - 0 1', moves: ["h1g1", "f2h3", "g1h1", "d4g1", "f1g1", "h3f2"] },
+    { id: 'fm_18_black', rating: 1770, theme: 'Мат Морфи за чёрных • Жертва ферзя', fen: '2kr4/ppp2ppp/1q6/4p3/4P1b1/1Q6/P2N1PPP/4KB1R w K - 0 15', moves: ["b3e3", "b6b1", "d2b1", "d8d1"] },
+    { id: 'fm_06', rating: 1790, theme: 'Мат Анастасии за чёрных • Жертва ферзя', fen: '6k1/5ppp/3r4/4q3/8/8/4n1PP/5R1K w - - 0 1', moves: ["f1b1", "e5h2", "h1h2", "d6h6"] },
+    { id: 'fm_21', rating: 1810, theme: 'Мат Легаля за чёрных • Жертва ферзя', fen: 'r1bqk2r/pppp1ppp/2n5/2b1p1B1/4n3/2NP4/PPP2PPP/R2QKBNR w KQkq - 0 5', moves: ["g5d8", "c5f2", "e1e2", "c6d4"] },
+    { id: 'fm_26', rating: 1820, theme: 'Перегрузка по 8-й горизонтали • Мат в 3 хода', fen: '2rq2k1/5ppp/8/8/Q7/8/5PPP/3RR1K1 b - - 0 1', moves: ["c8a8", "d1d8", "a8d8", "e1e8", "d8e8", "a4e8"] },
+    { id: 'fm_16_clean', rating: 1850, theme: 'Жертва ферзя на h7 • Слон и ладья', fen: '5rk1/5p1p/5B2/7Q/8/3R4/5PPP/6K1 b - - 0 1', moves: ["f8e8", "h5h7", "g8h7", "d3h3", "h7g8", "h3h8"] },
+    { id: 'fm_27', rating: 1860, theme: 'Перегрузка по 1-й за чёрных • Мат в 3 хода', fen: '3rr1k1/5ppp/8/q7/8/8/5PPP/2RQ2K1 w - - 0 1', moves: ["c1a1", "d8d1", "a1d1", "e8e1", "d1e1", "a5e1"] },
+    { id: 'fm_12_clean', rating: 1880, theme: 'Мат Бодена • Жертва ферзя и два слона', fen: '2kr4/pp1p3p/2p5/8/5B2/2Q5/8/2K2B2 b - - 0 1', moves: ["h7h6", "c3c6", "b7c6", "f1a6"] },
+    { id: 'fm_17_clean', rating: 1890, theme: 'Жертва ферзя на h2 • Контратака чёрных', fen: '6k1/5ppp/3r4/8/7q/5b2/5P1P/5RK1 w - - 0 1', moves: ["f1e1", "h4h2", "g1h2", "d6h6", "h2g1", "h6h1"] },
+    { id: 'fm_24', rating: 1910, theme: 'Жертва ферзя на f6 • Уничтожение защитника', fen: 'r5rk/5Rpp/5n1Q/6N1/8/8/5PPP/6K1 b - - 0 1', moves: ["a8b8", "h6f6", "g7f6", "f7h7"] },
+    { id: 'fm_13_clean', rating: 1920, theme: 'Мат Бодена за чёрных • Два слона', fen: '2k2b2/8/2q5/5b2/8/2P5/PP1P3P/2KR4 w - - 0 1', moves: ["h2h3", "c6c3", "b2c3", "f8a3"] },
+    { id: 'fm_25', rating: 1940, theme: 'Уничтожение защитника за чёрных • Мат в 2', fen: '6k1/5ppp/8/8/6n1/5N1q/5rPP/R5RK w - - 0 1', moves: ["a1b1", "h3f3", "g2f3", "f2h2"] },
+    { id: 'ez_06', rating: 1490, theme: 'Коридорный мат • Жертва ферзя', fen: 'r5k1/5ppp/8/8/4Q3/8/5PPP/4R1K1 b - - 0 1', moves: ["a8d8", "e4e8", "d8e8", "e1e8"] },
+    { id: 'ez_07', rating: 1520, theme: 'Мат по 1-й с жертвой ферзя за чёрных', fen: '4r1k1/5ppp/8/4q3/8/8/5PPP/R5K1 w - - 0 1', moves: ["a1d1", "e5e1", "d1e1", "e8e1"] },
+    { id: 'hd_02', rating: 2010, theme: 'Мат Аравийский • Ладья и конь', fen: '5r1k/5Npp/8/8/8/8/5PPP/4R1K1 b - - 0 1', moves: ["f8f7", "e1e8", "f7f8", "e8f8"] },
+    { id: 'hd_03', rating: 2080, theme: 'Мат по диагонали и вертикали • 2080 ELO', fen: '5rk1/5p1p/5B2/7Q/8/8/5PPP/4R1K1 b - - 0 1', moves: ["f8c8", "h5g5", "g8f8", "g5g7"] },
+    { id: 'fm_28', rating: 2050, theme: 'Вскрытый мат • Ладья и слон 2050 ELO', fen: '5r1k/5ppp/5B2/7R/8/3B4/5PPP/6K1 b - - 0 1', moves: ["f8e8", "h5h7", "h8g8", "h7g7", "g8h8", "g7h7", "h8g8", "h7h8"] }
   ];
 
   let LICHESS_MASTER = [...LICHESS_BUILT_IN];
   let LICHESS_POOL = [...LICHESS_BUILT_IN];
-  let ACCOUNT_SEEN_KEYS = new Set();
-  let ACCOUNT_SEEN_FPS = new Set();
-  let PUZZLE_FP_CACHE = new Map();
-  let isReplenishingPuzzles = false;
-  let lastReplenishAt = 0;
+  let GLOBAL_USED_PUZZLES = new Set();
 
   function getLichessKey(p) {
     return p ? String(p.id || p.fen || '') : '';
   }
 
-  function boardToPlacementStr(b, turn) {
-    const rows = [];
-    for (let r = 0; r < 8; r++) {
-      let s = '', empty = 0;
-      for (let c = 0; c < 8; c++) {
-        const p = b[r][c];
-        if (!p) empty++;
-        else { if (empty) { s += empty; empty = 0; } s += p; }
-      }
-      if (empty) s += empty;
-      rows.push(s);
-    }
-    return `${rows.join('/')} ${turn}`;
-  }
-
-  function swapCasePiece(p) {
-    if (!p) return null;
-    return p === p.toUpperCase() ? p.toLowerCase() : p.toUpperCase();
-  }
-
-  // Канонический 4-симметричный отпечаток позиции:
-  // оригинал + горизонтальное зеркало + цветовое вертикальное зеркало + двойное зеркало
-  function getCanonicalBoardFP(b, turn) {
-    const opp = turn === 'w' ? 'b' : 'w';
-    const s1 = boardToPlacementStr(b, turn);
-    const b2 = b.map(row => row.slice().reverse());
-    const s2 = boardToPlacementStr(b2, turn);
-    const b3 = [];
-    for (let r = 7; r >= 0; r--) b3.push(b[r].map(swapCasePiece));
-    const s3 = boardToPlacementStr(b3, opp);
-    const b4 = b3.map(row => row.slice().reverse());
-    const s4 = boardToPlacementStr(b4, opp);
-    return [s1, s2, s3, s4].sort()[0];
-  }
-
-  function getPuzzleFingerprints(p) {
-    if (!p || !p.fen) return [];
-    const cacheKey = `${p.id || ''}|${p.fen}|${p.starts_with_player ? 1 : 0}|${(p.moves && p.moves[0]) || ''}`;
-    if (PUZZLE_FP_CACHE.has(cacheKey)) return PUZZLE_FP_CACHE.get(cacheKey);
-    const fps = [];
-    try {
-      const parsed = parseFEN(p.fen);
-      const fp0 = getCanonicalBoardFP(parsed.board, parsed.turn);
-      fps.push(fp0);
-      if (!p.starts_with_player && Array.isArray(p.moves) && p.moves.length >= 1) {
-        const res = execUCIShared(parsed.board, parsed.castling, p.moves[0]);
-        if (res) {
-          const nextTurn = parsed.turn === 'w' ? 'b' : 'w';
-          const fp1 = getCanonicalBoardFP(res.nb, nextTurn);
-          if (fp1 !== fp0) fps.push(fp1);
-        }
-      }
-      if (p.fingerprint && !fps.includes(p.fingerprint)) fps.push(p.fingerprint);
-    } catch (_) {}
-    PUZZLE_FP_CACHE.set(cacheKey, fps);
-    return fps;
-  }
-
-  function hydrateLocalSeenSets() {
-    if (Array.isArray(state.solvedLichessIds)) {
-      state.solvedLichessIds.forEach(k => { if (k) ACCOUNT_SEEN_KEYS.add(String(k)); });
-    }
-    if (Array.isArray(state.seenPuzzleFps)) {
-      state.seenPuzzleFps.forEach(fp => { if (fp) ACCOUNT_SEEN_FPS.add(String(fp)); });
-    }
-    LICHESS_MASTER.forEach(item => {
-      if (!item) return;
-      const key = getLichessKey(item);
-      if (ACCOUNT_SEEN_KEYS.has(key) || (item.fen && ACCOUNT_SEEN_KEYS.has(item.fen))) {
-        getPuzzleFingerprints(item).forEach(fp => ACCOUNT_SEEN_FPS.add(fp));
-      }
-    });
-  }
-
-  function isLichessUsed(p) {
+  function isLichessUsed(p, usedSet) {
     if (!p) return true;
     const key = getLichessKey(p);
-    if (ACCOUNT_SEEN_KEYS.has(key) || (p.fen && ACCOUNT_SEEN_KEYS.has(p.fen))) return true;
-    const fps = getPuzzleFingerprints(p);
-    for (const fp of fps) {
-      if (ACCOUNT_SEEN_FPS.has(fp)) return true;
-    }
+    if (usedSet.has(key) || (p.fen && usedSet.has(p.fen))) return true;
+    if (GLOBAL_USED_PUZZLES.has(key) || (p.fen && GLOBAL_USED_PUZZLES.has(p.fen))) return true;
     return false;
   }
 
   function rebuildLichessPool() {
-    hydrateLocalSeenSets();
-    const seenPoolFp = new Set();
-    const seenPoolKey = new Set();
+    const usedSet = new Set(state.solvedLichessIds || []);
+    const seenFen = new Set();
     LICHESS_POOL = LICHESS_MASTER.filter(item => {
       if (!item || !item.fen) return false;
-      const key = getLichessKey(item);
-      if (seenPoolKey.has(key)) return false;
-      if (!validateLichessPuzzle(item)) return false;
-      const fps = getPuzzleFingerprints(item);
-      if (!fps.length) return false;
-      if (fps.some(fp => seenPoolFp.has(fp))) return false;
-      if (isLichessUsed(item)) return false;
-      seenPoolKey.add(key);
-      fps.forEach(fp => seenPoolFp.add(fp));
-      return true;
+      if (seenFen.has(item.fen)) return false;
+      seenFen.add(item.fen);
+      if (isLichessUsed(item, usedSet)) return false;
+      return validateLichessPuzzle(item);
     });
     updateHeader();
-    const puzRatEl = document.getElementById('lp-puz-rating');
-    if (puzRatEl && puzRatEl.textContent.includes('Новых в базе')) {
-      puzRatEl.textContent = `Новых в базе: ${LICHESS_POOL.length}`;
-    }
   }
 
-  async function fetchUserSeenPuzzles() {
-    if (!isCloudConfigured() || !tgUserId) return;
+  async function fetchGlobalUsedPuzzles() {
+    if (!isCloudConfigured()) return;
     try {
       const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/user_seen_puzzles?tg_id=eq.${encodeURIComponent(tgUserId)}&select=puzzle_key,fingerprint&limit=20000`,
+        `${SUPABASE_URL}/rest/v1/used_puzzles?select=puzzle_id&limit=10000`,
         { headers: getSupabaseHeaders(), cache: 'no-store' }
       );
       if (!res.ok) return;
       const rows = await res.json();
-      if (Array.isArray(rows) && rows.length) {
-        let changed = false;
-        rows.forEach(r => {
-          if (r && r.puzzle_key && !ACCOUNT_SEEN_KEYS.has(String(r.puzzle_key))) {
-            ACCOUNT_SEEN_KEYS.add(String(r.puzzle_key));
-            changed = true;
-          }
-          if (r && r.fingerprint && !ACCOUNT_SEEN_FPS.has(String(r.fingerprint))) {
-            ACCOUNT_SEEN_FPS.add(String(r.fingerprint));
-            changed = true;
-          }
-        });
-        if (changed) {
-          state.solvedLichessIds = [...new Set([...(state.solvedLichessIds || []), ...ACCOUNT_SEEN_KEYS])].slice(-20000);
-          state.seenPuzzleFps = [...new Set([...(state.seenPuzzleFps || []), ...ACCOUNT_SEEN_FPS])].slice(-20000);
-          rebuildLichessPool();
-        }
+      if (Array.isArray(rows)) {
+        rows.forEach(r => { if (r && r.puzzle_id) GLOBAL_USED_PUZZLES.add(String(r.puzzle_id)); });
+        rebuildLichessPool();
       }
     } catch (_) {}
   }
 
-  function recordSeenPuzzleInCloud(p, fps) {
-    if (!isCloudConfigured() || !tgUserId || !p) return;
+  function markPuzzleUsedGlobally(p) {
+    if (!p) return;
     const key = getLichessKey(p);
-    if (!key) return;
-    const rows = (fps && fps.length ? fps : ['none']).map((fp, idx) => ({
-      tg_id: String(tgUserId),
-      puzzle_key: idx === 0 ? key : `${key}_fp${idx}`,
-      fingerprint: fp
-    }));
+    if (key) GLOBAL_USED_PUZZLES.add(key);
+    if (p.fen) GLOBAL_USED_PUZZLES.add(p.fen);
+    if (!isCloudConfigured() || !key) return;
     try {
-      fetch(`${SUPABASE_URL}/rest/v1/user_seen_puzzles?on_conflict=tg_id,puzzle_key`, {
+      fetch(`${SUPABASE_URL}/rest/v1/used_puzzles?on_conflict=puzzle_id`, {
         method: 'POST',
         keepalive: true,
         headers: getSupabaseHeaders({
           'Content-Type': 'application/json',
           'Prefer': 'resolution=ignore-duplicates'
         }),
-        body: JSON.stringify(rows)
+        body: JSON.stringify({
+          puzzle_id: key,
+          used_by: tgUserId || 'guest'
+        })
       }).catch(() => {});
     } catch (_) {}
   }
@@ -1337,415 +1201,14 @@
   function consumeLichessPuzzle(p) {
     if (!p) return;
     if (!Array.isArray(state.solvedLichessIds)) state.solvedLichessIds = [];
-    if (!Array.isArray(state.seenPuzzleFps)) state.seenPuzzleFps = [];
     const key = getLichessKey(p);
-    const fps = getPuzzleFingerprints(p);
     let changed = false;
-
-    if (key && !ACCOUNT_SEEN_KEYS.has(key)) {
-      ACCOUNT_SEEN_KEYS.add(key);
-      state.solvedLichessIds.push(key);
-      changed = true;
-    }
-    if (p.fen && !ACCOUNT_SEEN_KEYS.has(p.fen)) {
-      ACCOUNT_SEEN_KEYS.add(p.fen);
-      state.solvedLichessIds.push(p.fen);
-      changed = true;
-    }
-    fps.forEach(fp => {
-      if (fp && !ACCOUNT_SEEN_FPS.has(fp)) {
-        ACCOUNT_SEEN_FPS.add(fp);
-        state.seenPuzzleFps.push(fp);
-        changed = true;
-      }
-    });
-
-    const fpSet = new Set(fps);
-    LICHESS_POOL = LICHESS_POOL.filter(item => {
-      if (getLichessKey(item) === key || item.fen === p.fen) return false;
-      const itemFps = getPuzzleFingerprints(item);
-      return !itemFps.some(fp => fpSet.has(fp));
-    });
-
-    recordSeenPuzzleInCloud(p, fps);
+    if (key && !state.solvedLichessIds.includes(key)) { state.solvedLichessIds.push(key); changed = true; }
+    if (p.fen && !state.solvedLichessIds.includes(p.fen)) { state.solvedLichessIds.push(p.fen); changed = true; }
+    markPuzzleUsedGlobally(p);
+    LICHESS_POOL = LICHESS_POOL.filter(item => getLichessKey(item) !== key && item.fen !== p.fen);
     if (changed) saveState();
     updateHeader();
-
-    if (LICHESS_POOL.length < 12) {
-      replenishPuzzlesNow(false);
-    }
-  }
-
-  function addUniquePuzzlesToMaster(list, saveToCloud = false) {
-    if (!Array.isArray(list) || !list.length) return 0;
-    const existingFps = new Set();
-    const existingKeys = new Set();
-    LICHESS_MASTER.forEach(item => {
-      existingKeys.add(getLichessKey(item));
-      getPuzzleFingerprints(item).forEach(fp => existingFps.add(fp));
-    });
-    let added = 0;
-    const toUpload = [];
-    for (const raw of list) {
-      if (!raw || typeof raw.fen !== 'string' || !Array.isArray(raw.moves)) continue;
-      if (!validateLichessPuzzle(raw)) continue;
-      const puz = {
-        id: String(raw.id || `auto_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`),
-        fen: raw.fen,
-        moves: raw.moves,
-        rating: Number(raw.rating) || 1600,
-        theme: String(raw.theme || 'Тактическая комбинация'),
-        starts_with_player: !!raw.starts_with_player
-      };
-      const key = getLichessKey(puz);
-      const fps = getPuzzleFingerprints(puz);
-      if (!fps.length || existingKeys.has(key) || fps.some(fp => existingFps.has(fp))) continue;
-      puz.fingerprint = fps[0];
-      existingKeys.add(key);
-      fps.forEach(fp => existingFps.add(fp));
-      LICHESS_MASTER.unshift(puz);
-      added++;
-      if (saveToCloud && !isLichessUsed(puz)) toUpload.push(puz);
-    }
-    if (added > 0) rebuildLichessPool();
-    if (saveToCloud && toUpload.length && isCloudConfigured()) {
-      const payload = toUpload.map(p => ({
-        id: p.id,
-        fen: p.fen,
-        moves: p.moves,
-        rating: p.rating,
-        theme: p.theme,
-        fingerprint: p.fingerprint || getPuzzleFingerprints(p)[0] || p.id,
-        starts_with_player: !!p.starts_with_player
-      }));
-      fetch(`${SUPABASE_URL}/rest/v1/chess_puzzles?on_conflict=id`, {
-        method: 'POST',
-        headers: getSupabaseHeaders({
-          'Content-Type': 'application/json',
-          'Prefer': 'resolution=ignore-duplicates'
-        }),
-        body: JSON.stringify(payload)
-      }).catch(() => {});
-    }
-    return added;
-  }
-
-  async function fetchCloudPuzzleBank() {
-    if (!isCloudConfigured()) return 0;
-    try {
-      const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/chess_puzzles?select=id,fen,moves,rating,theme,fingerprint,starts_with_player&order=created_at.desc&limit=1000`,
-        { headers: getSupabaseHeaders(), cache: 'no-store' }
-      );
-      if (!res.ok) return 0;
-      const rows = await res.json();
-      if (Array.isArray(rows) && rows.length) {
-        return addUniquePuzzlesToMaster(rows, false);
-      }
-    } catch (_) {}
-    return 0;
-  }
-
-  function boardToFenString(b, turn, cas, ep) {
-    const place = boardToPlacementStr(b, turn);
-    const casStr = `${cas.wK ? 'K' : ''}${cas.wQ ? 'Q' : ''}${cas.bK ? 'k' : ''}${cas.bQ ? 'q' : ''}` || '-';
-    const epStr = ep ? (String.fromCharCode(97 + ep[1]) + (8 - ep[0])) : '-';
-    return `${place} ${casStr} ${epStr} 0 1`;
-  }
-
-  function sanToUci(b, turn, cas, ep, sanRaw) {
-    let s = String(sanRaw || '').trim().replace(/[+#!?]+$/g, '');
-    if (!s) return null;
-    if (s === 'O-O' || s === '0-0') {
-      const r = turn === 'w' ? 7 : 0;
-      const leg = getLegalTargetsForSquareShared(b, r, 4, turn, cas, ep);
-      return leg.some(m => m[2] === r && m[3] === 6) ? toUCI(r, 4, r, 6) : null;
-    }
-    if (s === 'O-O-O' || s === '0-0-0') {
-      const r = turn === 'w' ? 7 : 0;
-      const leg = getLegalTargetsForSquareShared(b, r, 4, turn, cas, ep);
-      return leg.some(m => m[2] === r && m[3] === 2) ? toUCI(r, 4, r, 2) : null;
-    }
-    let promo = '';
-    const pm = s.match(/=([QRBN])$/i);
-    if (pm) { promo = pm[1].toLowerCase(); s = s.slice(0, -2); }
-    let pieceType = 'p';
-    if (/^[KQRBN]/.test(s)) { pieceType = s[0].toLowerCase(); s = s.slice(1); }
-    s = s.replace('x', '');
-    if (s.length < 2) return null;
-    const dst = s.slice(-2);
-    const tc = dst.charCodeAt(0) - 97;
-    const tr = 8 - parseInt(dst[1], 10);
-    if (tc < 0 || tc > 7 || tr < 0 || tr > 7) return null;
-    const disamb = s.slice(0, -2);
-    let wantFile = -1, wantRank = -1;
-    for (const ch of disamb) {
-      if (ch >= 'a' && ch <= 'h') wantFile = ch.charCodeAt(0) - 97;
-      else if (ch >= '1' && ch <= '8') wantRank = 8 - parseInt(ch, 10);
-    }
-    for (let r = 0; r < 8; r++) {
-      if (wantRank !== -1 && r !== wantRank) continue;
-      for (let c = 0; c < 8; c++) {
-        if (wantFile !== -1 && c !== wantFile) continue;
-        const p = b[r][c];
-        if (!p || pieceColorOf(p) !== turn || p.toLowerCase() !== pieceType) continue;
-        const leg = getLegalTargetsForSquareShared(b, r, c, turn, cas, ep);
-        if (leg.some(m => m[2] === tr && m[3] === tc)) {
-          return toUCI(r, c, tr, tc) + promo;
-        }
-      }
-    }
-    return null;
-  }
-
-  function parsePgnMovesToUci(startFen, pgnText) {
-    let txt = String(pgnText || '')
-      .replace(/\[[^\]]*\]/g, ' ')
-      .replace(/\{[^}]*\}/g, ' ')
-      .replace(/;[^\n]*/g, ' ');
-    let prev = '';
-    while (txt !== prev) { prev = txt; txt = txt.replace(/\([^()]*\)/g, ' '); }
-    const tokens = txt
-      .replace(/\$\d+/g, ' ')
-      .replace(/\d+\.+/g, ' ')
-      .split(/\s+/)
-      .filter(t => t && !['*','1-0','0-1','1/2-1/2'].includes(t));
-    const parsed = parseFEN(startFen);
-    let b = parsed.board, cas = parsed.castling, ep = parsed.ep, turn = parsed.turn;
-    const ucis = [];
-    for (const tok of tokens) {
-      const uci = sanToUci(b, turn, cas, ep, tok);
-      if (!uci) break;
-      const next = execUCIShared(b, cas, uci);
-      if (!next) break;
-      ucis.push(uci);
-      b = next.nb; cas = next.ncas; ep = next.nep;
-      turn = turn === 'w' ? 'b' : 'w';
-    }
-    return ucis;
-  }
-
-  async function fetchWebApiPuzzles(maxCalls = 5) {
-    const collected = [];
-    const seenUrls = new Set();
-    for (let i = 0; i < maxCalls; i++) {
-      try {
-        const res = await fetch(`https://api.chess.com/pub/puzzle/random`, { cache: 'no-store' });
-        if (!res.ok) break;
-        const data = await res.json();
-        if (!data || !data.fen || !data.pgn) continue;
-        const uid = String(data.url || data.publish_time || data.fen);
-        if (seenUrls.has(uid)) break;
-        seenUrls.add(uid);
-        const ucis = parsePgnMovesToUci(data.fen, data.pgn);
-        if (ucis.length >= 2 && ucis.length % 2 === 0) ucis.pop();
-        if (ucis.length >= 1) {
-          const idSlug = (data.url && data.url.split('/').pop()) || `live_${Date.now()}_${i}`;
-          const estRating = ucis.length >= 5 ? 1960 : (ucis.length >= 3 ? 1680 : 1380);
-          collected.push({
-            id: `w_${idSlug}`,
-            fen: data.fen,
-            moves: ucis,
-            rating: estRating,
-            theme: ucis.length >= 5 ? 'Глубокая комбинация • Живая база' : (ucis.length >= 3 ? 'Многоходовая тактика • Живая база' : 'Точный удар • Живая база'),
-            starts_with_player: true
-          });
-        }
-      } catch (_) { break; }
-    }
-
-    try {
-      const res = await fetch('https://lichess.org/api/puzzle/daily', { cache: 'no-store' });
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.game && data.game.pgn && data.puzzle && Array.isArray(data.puzzle.solution)) {
-          const startFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-          const gameUcis = parsePgnMovesToUci(startFen, data.game.pgn);
-          const ply = Number(data.puzzle.initialPly) || 0;
-          for (const tryPly of [ply, ply - 1, ply + 1]) {
-            if (tryPly < 0 || tryPly >= gameUcis.length) continue;
-            const parsed = parseFEN(startFen);
-            let b = parsed.board, cas = parsed.castling, ep = null, turn = 'w';
-            let ok = true;
-            for (let k = 0; k < tryPly; k++) {
-              const nx = execUCIShared(b, cas, gameUcis[k]);
-              if (!nx) { ok = false; break; }
-              b = nx.nb; cas = nx.ncas; ep = nx.nep;
-              turn = turn === 'w' ? 'b' : 'w';
-            }
-            if (!ok) continue;
-            const cand = {
-              id: `ld_${data.puzzle.id || Date.now()}`,
-              fen: boardToFenString(b, turn, cas, ep),
-              moves: [gameUcis[tryPly], ...data.puzzle.solution],
-              rating: Number(data.puzzle.rating) || 1750,
-              theme: 'Комбинация дня • Живая база',
-              starts_with_player: false
-            };
-            if (validateLichessPuzzle(cand)) { collected.push(cand); break; }
-          }
-        }
-      }
-    } catch (_) {}
-
-    return collected;
-  }
-
-  // Строго проверенный генератор уникальных тактических комбинаций (резерв, если облако/API не дали новых)
-  function generateVerifiedFreshTactics(countNeeded = 10) {
-    const generated = [];
-    const oppHasOnlyOneReply = (b, col, cas, ep) => {
-      let total = 0;
-      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
-        if (pieceColorOf(b[r][c]) === col) {
-          total += getLegalTargetsForSquareShared(b, r, c, col, cas, ep).length;
-          if (total > 1) return false;
-        }
-      }
-      return total === 1;
-    };
-    const hasMateIn1 = (b, col, cas, ep) => {
-      const opp = col === 'w' ? 'b' : 'w';
-      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
-        if (pieceColorOf(b[r][c]) !== col) continue;
-        for (const m of getLegalTargetsForSquareShared(b, r, c, col, cas, ep)) {
-          const nx = execUCIShared(b, cas, toUCI(m[0], m[1], m[2], m[3]));
-          if (nx && isCheckmateOnBoard(nx.nb, opp, nx.ncas, nx.nep)) return true;
-        }
-      }
-      return false;
-    };
-
-    const existingFps = new Set(ACCOUNT_SEEN_FPS);
-    LICHESS_MASTER.forEach(item => getPuzzleFingerprints(item).forEach(fp => existingFps.add(fp)));
-
-    const tryCandidate = (b, turn, moves, rating, theme) => {
-      const fen = boardToFenString(b, turn, { wK:false, wQ:false, bK:false, bQ:false }, null);
-      const puz = {
-        id: `gen_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
-        fen, moves, rating, theme, starts_with_player: false
-      };
-      if (!validateLichessPuzzle(puz)) return false;
-      const parsed = parseFEN(fen);
-      const oppStart = parsed.turn === 'w' ? 'b' : 'w';
-      if (isKingAttackedOnBoard(parsed.board, oppStart)) return false;
-      const after0 = execUCIShared(parsed.board, parsed.castling, moves[0]);
-      if (!after0) return false;
-      const pCol = oppStart;
-      if (hasMateIn1(after0.nb, pCol, after0.ncas, after0.nep)) return false;
-      const after1 = execUCIShared(after0.nb, after0.ncas, moves[1]);
-      if (!after1 || !isKingAttackedOnBoard(after1.nb, parsed.turn) || !oppHasOnlyOneReply(after1.nb, parsed.turn, after1.ncas, after1.nep)) return false;
-      const after2 = execUCIShared(after1.nb, after1.ncas, moves[2]);
-      if (!after2) return false;
-      const after3 = execUCIShared(after2.nb, after2.ncas, moves[3]);
-      if (!after3 || !isCheckmateOnBoard(after3.nb, parsed.turn, after3.ncas, after3.nep)) return false;
-      const fps = getPuzzleFingerprints(puz);
-      if (!fps.length || fps.some(fp => existingFps.has(fp))) return false;
-      fps.forEach(fp => existingFps.add(fp));
-      puz.fingerprint = fps[0];
-      generated.push(puz);
-      return true;
-    };
-
-    for (let attempt = 0; attempt < 260 && generated.length < countNeeded; attempt++) {
-      const b = Array.from({ length: 8 }, () => Array(8).fill(null));
-      const motif = attempt % 4;
-
-      if (motif === 0) {
-        const defFile = Math.floor(Math.random() * 4);
-        const atkFile = defFile + 1 + Math.floor(Math.random() * (4 - defFile));
-        const qRow = 2 + Math.floor(Math.random() * 4);
-        const rRow = 6 + Math.floor(Math.random() * 2);
-        const wkCol = 5 + Math.floor(Math.random() * 3);
-        const bkCol = 6 + Math.floor(Math.random() * 2);
-        b[0][bkCol] = 'k';
-        b[1][5] = 'p'; b[1][6] = 'p'; b[1][7] = 'p';
-        b[7][wkCol] = 'K';
-        b[6][5] = 'P'; b[6][6] = 'P'; b[6][7] = 'P';
-        const setupFrom = defFile === 0 ? 1 : 0;
-        b[0][setupFrom] = 'r';
-        b[qRow][atkFile] = 'Q';
-        if (rRow === 7 && atkFile === wkCol) continue;
-        b[rRow][atkFile] = 'R';
-        const pColA = Math.floor(Math.random() * 3);
-        if (!b[2][pColA] && !b[5][pColA] && pColA !== atkFile) { b[2][pColA] = 'p'; b[5][pColA] = 'P'; }
-        const moves = [toUCI(0, setupFrom, 0, defFile), toUCI(qRow, atkFile, 0, atkFile), toUCI(0, defFile, 0, atkFile), toUCI(rRow, atkFile, 0, atkFile)];
-        tryCandidate(b, 'b', moves, 1320 + Math.floor(Math.random() * 280), 'Коридорный мат • Жертва ферзя');
-      } else if (motif === 1) {
-        const defFile = Math.floor(Math.random() * 4);
-        const atkFile = defFile + 1 + Math.floor(Math.random() * (4 - defFile));
-        const qRow = 2 + Math.floor(Math.random() * 4);
-        const rRow = Math.floor(Math.random() * 2);
-        const wkCol = 6 + Math.floor(Math.random() * 2);
-        const bkCol = 5 + Math.floor(Math.random() * 3);
-        b[7][wkCol] = 'K';
-        b[6][5] = 'P'; b[6][6] = 'P'; b[6][7] = 'P';
-        b[0][bkCol] = 'k';
-        b[1][5] = 'p'; b[1][6] = 'p'; b[1][7] = 'p';
-        const setupFrom = defFile === 0 ? 1 : 0;
-        b[7][setupFrom] = 'R';
-        b[qRow][atkFile] = 'q';
-        if (rRow === 0 && atkFile === bkCol) continue;
-        b[rRow][atkFile] = 'r';
-        const pColB = Math.floor(Math.random() * 3);
-        if (!b[4][pColB] && !b[2][pColB] && pColB !== atkFile) { b[4][pColB] = 'P'; b[2][pColB] = 'p'; }
-        const moves = [toUCI(7, setupFrom, 7, defFile), toUCI(qRow, atkFile, 7, atkFile), toUCI(7, defFile, 7, atkFile), toUCI(rRow, atkFile, 7, atkFile)];
-        tryCandidate(b, 'w', moves, 1560 + Math.floor(Math.random() * 320), 'Прорыв по 1-й • Жертва ферзя за чёрных');
-      } else if (motif === 2) {
-        const qSqOpts = [[4,4],[3,3],[2,2],[4,1],[5,5]];
-        const [qr, qc] = qSqOpts[Math.floor(Math.random() * qSqOpts.length)];
-        const rr = 5, rc = Math.floor(Math.random() * 5);
-        const setupTo = 1 + Math.floor(Math.random() * 4);
-        b[0][7] = 'k'; b[0][5] = 'r'; b[1][6] = 'p'; b[1][7] = 'p';
-        b[1][4] = 'N';
-        b[qr][qc] = 'Q';
-        b[rr][rc] = 'R';
-        b[7][6] = 'K'; b[6][5] = 'P'; b[6][6] = 'P'; b[6][7] = 'P';
-        const extraC = Math.floor(Math.random() * 3);
-        if (!b[2][extraC] && !b[6][extraC]) { b[2][extraC] = 'p'; b[6][extraC] = 'P'; }
-        const moves = [toUCI(0, 5, 0, setupTo), toUCI(qr, qc, 1, 7), toUCI(0, 7, 1, 7), toUCI(rr, rc, rr, 7)];
-        tryCandidate(b, 'b', moves, 1740 + Math.floor(Math.random() * 240), 'Мат Анастасии • Жертва ферзя');
-      } else {
-        const f = 2 + Math.floor(Math.random() * 3);
-        const defTo = f === 2 ? 1 : (f - 1);
-        const setupFrom = defTo === 0 ? 1 : 0;
-        b[0][6] = 'k'; b[1][5] = 'p'; b[1][6] = 'p'; b[1][7] = 'p';
-        b[7][6] = 'K'; b[6][5] = 'P'; b[6][6] = 'P'; b[6][7] = 'P';
-        b[0][setupFrom] = 'r';
-        b[1][f] = 'P';
-        const rRow = 4 + Math.floor(Math.random() * 4);
-        b[rRow][f] = 'R';
-        const decC = Math.floor(Math.random() * 2);
-        if (decC !== f && !b[3][decC] && !b[5][decC]) { b[3][decC] = 'p'; b[5][decC] = 'P'; }
-        const moves = [toUCI(0, setupFrom, 0, defTo), toUCI(1, f, 0, f) + 'q', toUCI(0, defTo, 0, f), toUCI(rRow, f, 0, f)];
-        tryCandidate(b, 'b', moves, 1960 + Math.floor(Math.random() * 210), 'Превращение пешки • Прорыв по 8-й');
-      }
-    }
-    return generated;
-  }
-
-  async function replenishPuzzlesNow(force = false) {
-    if (isReplenishingPuzzles) return 0;
-    if (!force && Date.now() - lastReplenishAt < 8000) return 0;
-    isReplenishingPuzzles = true;
-    lastReplenishAt = Date.now();
-    let totalAdded = 0;
-    try {
-      totalAdded += await fetchCloudPuzzleBank();
-      const webPuzzles = await fetchWebApiPuzzles(force ? 6 : 3);
-      if (webPuzzles.length) {
-        totalAdded += addUniquePuzzlesToMaster(webPuzzles, true);
-      }
-      if (LICHESS_POOL.length < 8) {
-        const gen = generateVerifiedFreshTactics(12);
-        if (gen.length) {
-          totalAdded += addUniquePuzzlesToMaster(gen, true);
-        }
-      }
-    } catch (_) {}
-    isReplenishingPuzzles = false;
-    rebuildLichessPool();
-    return totalAdded;
   }
 
   const RAW_WORDS = [
@@ -2220,13 +1683,9 @@
   function validateLichessPuzzle(puz) {
     try {
       if (!puz || typeof puz.fen !== 'string' || !Array.isArray(puz.moves)) return false;
-      if (puz.starts_with_player) {
-        if (puz.moves.length < 1 || puz.moves.length % 2 !== 1) return false;
-      } else {
-        if (puz.moves.length < 2 || puz.moves.length % 2 !== 0) return false;
-      }
+      if (puz.moves.length < 4 || puz.moves.length % 2 !== 0) return false;
       const parsed = parseFEN(puz.fen);
-      let b = parsed.board, cas = parsed.castling, ep = parsed.ep || null, turn = parsed.turn;
+      let b = parsed.board, cas = parsed.castling, ep = null, turn = parsed.turn;
       for (let i = 0; i < puz.moves.length; i++) {
         const uci = puz.moves[i];
         if (typeof uci !== 'string' || uci.length < 4) return false;
@@ -3494,22 +2953,19 @@
   // =========================================================================
   function initLichessPuzzlesGame(stage, saved, extraOpts = {}) {
     let isDaily = !!extraOpts.dailyMode;
-    let tier = saved?.tier || 'all';
+    let tier = saved?.tier || 'mid';
     let puzzle = null, board = null, castling = { wK:true, wQ:true, bK:true, bQ:true }, epSquare = null;
     let playerColor = 'w', moveStep = 1;
     let selected = null, legalForSel = [], lastMove = null;
     let finished = false, isOpponentMoving = false;
     let hintSquare = null, hintTargetSquare = null;
-    let moveBadge = null;
+    let moveBadge = null; // { r, c, type: 'good' | 'bad' }
     let usedHint = false, hadError = false, lastEloDelta = 0;
     let animTimer = null;
 
     if (!Array.isArray(state.solvedLichessIds)) state.solvedLichessIds = [];
-    if (!Array.isArray(state.seenPuzzleFps)) state.seenPuzzleFps = [];
-    fetchUserSeenPuzzles();
-    if (LICHESS_POOL.length < 12) replenishPuzzlesNow(false);
-
-    const isPlayerTurnStep = (step, puz) => !!(puz && (puz.starts_with_player ? (step % 2 === 0) : (step % 2 === 1)));
+    fetchGlobalUsedPuzzles();
+    let lastShownKey = null;
 
     function getDailyPuzzleObj() {
       const pool = LICHESS_MASTER.filter(validateLichessPuzzle);
@@ -3523,22 +2979,35 @@
 
     function pickLichessPuzzle(t) {
       if (isDaily) return getDailyPuzzleObj();
-      rebuildLichessPool();
-      const unseen = LICHESS_POOL.filter(p => p && !isLichessUsed(p) && validateLichessPuzzle(p));
-      if (!unseen.length) return null;
+      const usedSet = new Set(state.solvedLichessIds || []);
+      let unseen = LICHESS_POOL.filter(p => p && !isLichessUsed(p, usedSet) && validateLichessPuzzle(p));
+
+      // Только если ВСЯ база целиком пройдена до последней задачи — начинаем новый круг
+      if (!unseen.length) {
+        const allValid = LICHESS_MASTER.filter(validateLichessPuzzle);
+        state.solvedLichessIds = [];
+        LICHESS_POOL = [...allValid];
+        saveState();
+        updateHeader();
+        unseen = allValid.filter(p => getLichessKey(p) !== lastShownKey);
+        if (!unseen.length) unseen = allValid;
+        showToast('🎉 Все задачи пройдены! База обновлена.');
+      }
 
       let candidates = unseen;
       if (t === 'easy') candidates = unseen.filter(p => (p.rating || 1500) < 1550);
       else if (t === 'mid') candidates = unseen.filter(p => (p.rating || 1500) >= 1550 && (p.rating || 1500) < 1950);
       else if (t === 'hard') candidates = unseen.filter(p => (p.rating || 1500) >= 1950);
 
+      // Если в выбранной сложности новые задачи кончились — НЕ повторяем старые, а берём новые из общей базы
       if (!candidates.length) {
         candidates = unseen;
-        if (t !== 'all') showToast('В этой сложности новые задачи закончились — взята новая из общей базы');
+        if (t !== 'all') showToast('В этой сложности задачи закончились — взята новая из общей базы');
       }
 
       const chosen = candidates[Math.floor(Math.random() * candidates.length)];
-      // СРАЗУ и НАВСЕГДА удаляем выданную задачу и все её зеркальные копии для этого аккаунта!
+      lastShownKey = getLichessKey(chosen);
+      // СРАЗУ удаляем выданную задачу из базы, чтобы она НИКОГДА не повторилась (даже после «Следующая»)
       consumeLichessPuzzle(chosen);
       return chosen;
     }
@@ -3548,9 +3017,9 @@
     }
 
     function persistPuzzle() {
-      if (finished || isOpponentMoving || !puzzle || isDaily || !isPlayerTurnStep(moveStep, puzzle)) return;
+      if (finished || isOpponentMoving || !puzzle || isDaily || moveStep % 2 !== 1) return;
       saveGameSession('lichess', {
-        v: 6, tier, puzzle, board, castling, epSquare, playerColor, moveStep, lastMove, usedHint, hadError
+        v: 5, tier, puzzle, board, castling, epSquare, playerColor, moveStep, lastMove, usedHint, hadError
       });
     }
 
@@ -3560,15 +3029,15 @@
     if (topHintBtn) topHintBtn.classList.add('hidden');
 
     function isSavedSessionValid(s) {
-      if (!s || s.v !== 6 || !s.puzzle || !s.board) return false;
+      if (!s || s.v !== 5 || !s.puzzle || !s.board) return false;
       if (!validateLichessPuzzle(s.puzzle)) return false;
-      if (typeof s.moveStep !== 'number' || !isPlayerTurnStep(s.moveStep, s.puzzle) || s.moveStep >= s.puzzle.moves.length) return false;
+      if (typeof s.moveStep !== 'number' || s.moveStep % 2 !== 1 || s.moveStep >= s.puzzle.moves.length) return false;
       const next = parseUCI(s.puzzle.moves[s.moveStep]);
       const p = s.board[next.fr] && s.board[next.fr][next.fc];
       return !!(p && pieceColorOf(p) === s.playerColor);
     }
 
-    async function loadNewPuzzle(newTier = tier, customSaved = null) {
+    function loadNewPuzzle(newTier = tier, customSaved = null) {
       clearTimeout(animTimer);
       tier = newTier;
       finished = false;
@@ -3582,6 +3051,7 @@
 
       if (!isDaily && isSavedSessionValid(customSaved)) {
         puzzle = customSaved.puzzle;
+        lastShownKey = getLichessKey(puzzle);
         consumeLichessPuzzle(puzzle);
         board = customSaved.board.map(r => r.slice());
         castling = customSaved.castling || { wK:true, wQ:true, bK:true, bQ:true };
@@ -3593,41 +3063,21 @@
         hadError = !!customSaved.hadError;
         updateEloBadge(0);
         render('prompt');
-        return;
-      }
-
-      clearGameSession('lichess');
-      puzzle = pickLichessPuzzle(tier);
-
-      if (!puzzle) {
-        renderPanel('loading');
-        await replenishPuzzlesNow(true);
-        puzzle = pickLichessPuzzle(tier);
-        if (!puzzle) {
-          renderPanel('empty');
-          return;
-        }
-      }
-
-      const parsed = parseFEN(puzzle.fen);
-      board = parsed.board;
-      castling = parsed.castling;
-      epSquare = parsed.ep || null;
-      usedHint = false;
-      hadError = false;
-      lastMove = null;
-      moveStep = 0;
-      updateEloBadge(0);
-
-      if (puzzle.starts_with_player) {
-        playerColor = parsed.turn;
-        isOpponentMoving = false;
-        sfx.tap();
-        render('prompt');
-        persistPuzzle();
       } else {
+        clearGameSession('lichess');
+        puzzle = pickLichessPuzzle(tier);
+        const parsed = parseFEN(puzzle.fen);
+        board = parsed.board;
+        castling = parsed.castling;
+        epSquare = parsed.ep || null;
         playerColor = parsed.turn === 'w' ? 'b' : 'w';
+        usedHint = false;
+        hadError = false;
+        lastMove = null;
+        moveStep = 0;
         isOpponentMoving = true;
+
+        updateEloBadge(0);
         render('waiting');
 
         animTimer = setTimeout(() => {
@@ -3651,6 +3101,7 @@
 
     stage.innerHTML = `
       <div class="w-full max-w-[520px] flex flex-col items-center lux-chess-cabinet rounded-3xl p-3 sm:p-4">
+        <!-- Top Lichess Bar -->
         <div class="flex flex-wrap items-center justify-between gap-2 w-full pb-2.5 mb-2 border-b border-white/[0.07]">
           <div class="flex items-center gap-2">
             <div class="px-2.5 py-1 rounded-xl bg-white/10 border border-white/15 flex items-center gap-1.5">
@@ -3658,7 +3109,7 @@
               <span id="lp-user-elo" class="text-sm font-black text-white">${state.puzzleElo || 1000}</span>
               <span id="lp-elo-delta" class="hidden text-xs font-black px-1.5 py-0.5 rounded"></span>
             </div>
-            <span id="lp-puz-rating" class="text-[11px] font-bold text-slate-400">Новых в базе: ${LICHESS_POOL.length}</span>
+            <span id="lp-puz-rating" class="text-[11px] font-bold text-slate-400">Рейтинг: скрыт</span>
           </div>
 
           ${isDaily
@@ -3672,13 +3123,16 @@
           }
         </div>
 
+        <!-- Board Subheader -->
         <div class="w-full flex items-center justify-between px-1 pb-2">
           <div id="lp-theme" class="text-sm font-extrabold text-[#f3d47a] truncate pr-2">Тактическая задача</div>
           <div id="lp-step-pill" class="shrink-0 text-[11px] font-bold text-slate-300 bg-white/10 px-2 py-0.5 rounded-md">Ход 1/2</div>
         </div>
 
+        <!-- Large Board in Burgundy & Silver-White Palette (#7d1c32 / #dde1e7) -->
         <div id="lp-board" class="grid grid-cols-8 grid-rows-8 shadow-2xl no-select relative rounded-lg overflow-hidden border-2 border-[#d8ad3b]/40" style="width: 100%; aspect-ratio: 1 / 1;"></div>
 
+        <!-- Interactive Status & Controls Panel -->
         <div id="lp-panel" class="w-full pt-3 mt-2 border-t border-white/[0.07] transition-all"></div>
       </div>
     `;
@@ -3749,10 +3203,15 @@
       if (!isDaily) clearGameSession('lichess');
 
       let delta = 0;
-      if (!hadError && !usedHint) delta = randInt(10, 20);
-      else if (!hadError && usedHint) delta = 0;
-      else if (hadError && !usedHint) delta = -randInt(7, 17);
-      else delta = -randInt(15, 25);
+      if (!hadError && !usedHint) {
+        delta = randInt(10, 20);
+      } else if (!hadError && usedHint) {
+        delta = 0;
+      } else if (hadError && !usedHint) {
+        delta = -randInt(7, 17);
+      } else {
+        delta = -randInt(15, 25);
+      }
 
       lastEloDelta = delta;
       state.puzzleElo = Math.max(400, (state.puzzleElo || 1000) + delta);
@@ -3783,28 +3242,6 @@
       const sideIcon = playerColor === 'w' ? '♔' : '♚';
       const sideText = playerColor === 'w' ? 'Найдите лучший ход за белых.' : 'Найдите лучший ход за чёрных.';
 
-      if (panelMode === 'loading') {
-        panel.innerHTML = `
-          <div class="flex items-center justify-center gap-2 py-3 text-xs font-extrabold text-[#f3d47a]">
-            <span>⏳</span><span>Загружаем новые уникальные задачи...</span>
-          </div>
-        `;
-        return;
-      }
-
-      if (panelMode === 'empty') {
-        panel.innerHTML = `
-          <div class="flex flex-col items-center text-center py-2">
-            <div class="text-sm font-black text-white mb-1">Все загруженные задачи решены!</div>
-            <div class="text-xs text-slate-400 mb-3">Повторов нет — нажмите кнопку, чтобы подгрузить новую порцию.</div>
-            <button id="lp-refetch-btn" class="w-full py-3 rounded-xl lux-gold-btn font-extrabold text-sm">🔄 Загрузить свежие задачи</button>
-          </div>
-        `;
-        const rb = document.getElementById('lp-refetch-btn');
-        if (rb) rb.addEventListener('click', () => { sfx.tap(); loadNewPuzzle(tier, null); });
-        return;
-      }
-
       if (panelMode === 'waiting') {
         panel.innerHTML = `
           <div class="flex items-center justify-center gap-2 py-2 text-xs font-bold text-slate-400">
@@ -3827,9 +3264,9 @@
               <span>Задача решена!</span>
             </div>
             <div class="text-xs text-slate-300 mb-3">Рейтинг: ${deltaStr} • Решено всего: ${state.puzzlesSolved || 0}</div>
-            <button id="lp-next-btn" class="w-full py-3 rounded-xl lux-gold-btn font-extrabold text-sm tracking-wide uppercase shadow-lg transition flex items-center justify-center gap-2">
+            <button id="lp-next-btn" class="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-black text-sm tracking-wide uppercase shadow-lg transition flex items-center justify-center gap-2">
               <span>▶</span>
-              <span>Следующая новая задача</span>
+              <span>Продолжить тренировку</span>
             </button>
           </div>
         `;
@@ -3852,10 +3289,10 @@
               </div>
             </div>
             <div class="flex flex-wrap justify-center gap-2 w-full">
-              <button id="lp-hint-btn" class="flex-1 min-w-[140px] py-2.5 px-4 rounded-xl lux-gold-btn font-extrabold text-xs uppercase tracking-wider shadow transition">
+              <button id="lp-hint-btn" class="flex-1 min-w-[140px] py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-black text-xs uppercase tracking-wider shadow transition">
                 Взять подсказку
               </button>
-              <button id="lp-solution-btn" class="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-[#f3d47a] font-bold text-xs uppercase tracking-wider transition">
+              <button id="lp-solution-btn" class="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-sky-300 font-bold text-xs uppercase tracking-wider transition">
                 Посмотреть решение
               </button>
             </div>
@@ -3872,7 +3309,7 @@
               </div>
             </div>
             <div class="flex flex-wrap justify-center gap-2 w-full">
-              <button id="lp-hint-btn" class="py-2 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-[#f3d47a] font-black text-xs uppercase tracking-wider transition">
+              <button id="lp-hint-btn" class="py-2 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-sky-400 font-black text-xs uppercase tracking-wider transition">
                 Взять подсказку
               </button>
               <button id="lp-skip-btn" class="py-2 px-3 rounded-xl bg-white/5 hover:bg-white/15 text-slate-400 font-bold text-xs uppercase tracking-wider transition">
@@ -3892,7 +3329,7 @@
     }
 
     function onCellTap(r, c) {
-      if (finished || isOpponentMoving || !puzzle || !isPlayerTurnStep(moveStep, puzzle)) return;
+      if (finished || isOpponentMoving || !puzzle || moveStep % 2 !== 1) return;
       const p = board[r][c];
       const isMine = playerColor === 'w' ? isWhitePiece(p) : isBlackPiece(p);
 
@@ -3968,6 +3405,7 @@
             persistPuzzle();
           }, 380);
         } else {
+          // Неправильный ход: визуально двигаем фигуру, показываем красный ✕ и возвращаем назад через 450мс!
           hadError = true;
           const savedBoard = board.map(row => row.slice());
           const savedLastMove = lastMove ? [...lastMove] : null;
@@ -4005,12 +3443,8 @@
 
     function render(panelMode = null) {
       if (!puzzle || !board) return;
-      const totalPlayerMoves = puzzle.starts_with_player
-        ? Math.ceil(puzzle.moves.length / 2)
-        : Math.floor(puzzle.moves.length / 2);
-      const donePlayerMoves = puzzle.starts_with_player
-        ? Math.floor(moveStep / 2)
-        : Math.floor(Math.max(0, moveStep - 1) / 2);
+      const totalPlayerMoves = Math.floor(puzzle.moves.length / 2);
+      const donePlayerMoves = Math.floor(Math.max(0, moveStep - 1) / 2);
 
       const puzRatEl = document.getElementById('lp-puz-rating');
       if (puzRatEl) puzRatEl.textContent = finished ? `Рейтинг: ${puzzle.rating} • Новых: ${LICHESS_POOL.length}` : `Новых в базе: ${LICHESS_POOL.length}`;
@@ -4090,6 +3524,7 @@
           cell.dot.className = 'hidden';
         }
 
+        // Бейдж ✓ (верный ход) или ✕ (ошибка) в правом верхнем углу клетки, как на Lichess!
         if (isGoodMoveSq) {
           cell.badgeEl.textContent = '✓';
           cell.badgeEl.className = 'absolute -top-1 -right-1 z-30 w-5 h-5 rounded-full bg-emerald-500 text-white font-black text-xs flex items-center justify-center shadow-lg pointer-events-none';
@@ -4105,7 +3540,7 @@
     }
 
     const revealPuzzleHint = () => {
-      if (finished || isOpponentMoving || !puzzle || !isPlayerTurnStep(moveStep, puzzle) || moveStep >= puzzle.moves.length) return;
+      if (finished || isOpponentMoving || !puzzle || moveStep % 2 !== 1 || moveStep >= puzzle.moves.length) return;
       const next = parseUCI(puzzle.moves[moveStep]);
       const pieceOnSq = board[next.fr] && board[next.fr][next.fc];
       if (!pieceOnSq || pieceColorOf(pieceOnSq) !== playerColor) return;
@@ -6428,7 +5863,7 @@
 
   document.getElementById('btn-profile').addEventListener('click', () => {
     sfx.tap();
-    openModal('🏆 Профиль borevichh quiz #7 (v22)', '', `<button id="prof-ok" class="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 font-black text-sm">Закрыть</button>`);
+    openModal('🏆 Профиль borevichh quiz #7 (v21)', '', `<button id="prof-ok" class="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 font-black text-sm">Закрыть</button>`);
     renderProfileTabContent('leaders');
     document.getElementById('prof-ok').addEventListener('click', closeModal);
   });
@@ -6470,7 +5905,13 @@
             .filter(item => item && typeof item.fen === 'string' && validateLichessPuzzle(item))
             .map((item, i) => ({ ...item, id: item.id || `ext_${i}_${item.fen.slice(0, 18)}` }));
           if (valid.length) {
-            addUniquePuzzlesToMaster(valid, false);
+            const seenFen = new Set();
+            LICHESS_MASTER = [...valid, ...LICHESS_BUILT_IN].filter(item => {
+              if (!item || !item.fen || seenFen.has(item.fen)) return false;
+              seenFen.add(item.fen);
+              return true;
+            });
+            rebuildLichessPool();
           }
         }
       }
@@ -6482,11 +5923,7 @@
   applyTheme(state.theme || 'dark');
   renderHub();
   mergeExternalData();
-  fetchUserSeenPuzzles().finally(() => {
-    fetchCloudPuzzleBank().finally(() => {
-      if (LICHESS_POOL.length < 15) replenishPuzzlesNow(false);
-    });
-  });
+  fetchGlobalUsedPuzzles();
   syncAccountFromCloud();
   if (isCloudConfigured()) {
     setTimeout(sendOnlineHeartbeat, 2000);
